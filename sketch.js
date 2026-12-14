@@ -1,66 +1,88 @@
 let particles = [];
-let rPs = [];
-let yPs = [];
-let bPs = [];
+
+const CELL = 25;    // 흔적을 기록하는 격자 한 칸의 크기
+const HOLD = 5000;  // 흔적이 사라지기 시작할 때까지 (5초)
+const FADE = 2000;  // 서서히 다시 메워지는 시간 (2초)
+
+let trail; // 각 칸에 "언제까지 비워둘지" 시간을 저장한다
 
 
 function setup() {
-  createCanvas(400, 400);
-  noStroke();
-  
-  rPs = createParticles(color(250, 0, 0), 100); 
-  yPs = createParticles(color(250, 250, 0), 800);
-  bPs = createParticles(color(0, 0, 250), 10);
+  createCanvas(windowWidth, windowHeight);
+  resetTrail();
+
+  for (let i = 0; i < 900; i++) {
+    particles.push(new Particle());
+  }
 }
 
 
 function draw() {
   background(0);
-  
-  rule(rPs, rPs, -0.2);
-  rule(yPs, yPs, 0.07);
-  rule(bPs, bPs, -0.7);
-  
-  rule(rPs, yPs, -0.4);
-  rule(yPs, rPs, 0.5);
-  
-  rule(rPs, bPs, 0.6);
-  rule(bPs, rPs, -0.3);
-  
-  rule(yPs, bPs, 0.01);
-  rule(bPs, yPs, -0.4);
-  
-  for (let i=0; i<particles.length; i++) {
+
+  // 마우스가 움직인 자리를 비워 둔다
+  if (mouseX !== pmouseX || mouseY !== pmouseY) {
+    leaveTrail(mouseX, mouseY);
+  }
+
+  for (let i = 0; i < particles.length; i++) {
     let p = particles[i];
+    pushAwayFromTrail(p); // 흔적 근처면 밀어낸다
     p.update();
     p.show();
   }
 }
 
 
-function rule(aPs, bPs, g) {
-  for (let i=0; i<aPs.length; i++) {    
-    for (let j=0; j<bPs.length; j++) {
-      let d = p5.Vector.dist(aPs[i].pos, bPs[j].pos);
-      if (d > 0.2 && d < 90) {
-        let force = p5.Vector.sub(aPs[i].pos, bPs[j].pos);
-        force.mult(g);
-        force.div(d*d);
-        aPs[i].addForce(force);
+function resetTrail() {
+  trail = [];
+  for (let y = 0; y < height; y += CELL) {
+    let row = [];
+    for (let x = 0; x < width; x += CELL) {
+      row.push(0);
+    }
+    trail.push(row);
+  }
+}
+
+
+function leaveTrail(mx, my) {
+  let now = millis();
+  let row = floor(my / CELL);
+  let col = floor(mx / CELL);
+  let radius = 2; // 마우스 주변 몇 칸을 비울지
+
+  for (let r = row - radius; r <= row + radius; r++) {
+    for (let c = col - radius; c <= col + radius; c++) {
+      if (r >= 0 && r < trail.length && c >= 0 && c < trail[r].length) {
+        trail[r][c] = now + HOLD + FADE;
       }
     }
   }
 }
 
 
-function createParticles(aColor, number) {
-  let group = [];
-  for (let i=0; i<number; i++) {
-    let p = new Particle(aColor);
-    group.push(p);
-    particles.push(p);
-  }
-  return group;
+function pushAwayFromTrail(p) {
+  let col = floor(p.pos.x / CELL);
+  let row = floor(p.pos.y / CELL);
+  if (row < 0 || row >= trail.length) return;
+  if (col < 0 || col >= trail[row].length) return;
+
+  let left = trail[row][col] - millis();
+  if (left <= 0) return;
+
+  let strength = left > FADE ? 1 : left / FADE; // 마지막 2초 동안 약해진다
+
+  // 칸 한가운데에서 바깥쪽으로 밀어낸다
+  let cx = (col + 0.5) * CELL;
+  let cy = (row + 0.5) * CELL;
+  let force = createVector(p.pos.x - cx, p.pos.y - cy);
+  force.setMag(0.8 * strength);
+  p.addForce(force);
 }
 
 
+function windowResized() {
+  resizeCanvas(windowWidth, windowHeight);
+  resetTrail();
+}
